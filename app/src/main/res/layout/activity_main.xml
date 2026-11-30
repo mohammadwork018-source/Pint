@@ -1,58 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
+    android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical">
 
-    <WebView
-        android:id="@+id/webView"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1" />
+    <WebView android:id="@+id/webView"
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"/>
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:padding="8dp"
-        android:background="#FFFFFF">
-
-        <Button
-            android:id="@+id/btnVideos"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginEnd="4dp"
-            android:text="تحميل الفيديوهات" />
-
-        <Button
-            android:id="@+id/btnImages"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginStart="4dp"
-            android:text="تحميل الصور" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:padding="6dp" android:background="#F5F5F5"
+        android:gravity="center_vertical">
+        <TextView android:id="@+id/tvCount"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="الصور: 0 | الفيديوهات: 0" android:textSize="13sp" android:textStyle="bold"/>
+        <Button android:id="@+id/btnClear" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:text="مسح" android:textSize="11sp"
+            android:minWidth="0dp" android:minHeight="0dp" android:padding="8dp"/>
     </LinearLayout>
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:padding="8dp"
-        android:background="#EEEEEE">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:padding="6dp">
+        <Button android:id="@+id/btnImages" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="صور" android:textSize="12sp"/>
+        <Button android:id="@+id/btnVideos" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="فيديو" android:textSize="12sp"/>
+        <Button android:id="@+id/btnAll" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="الكل" android:textSize="12sp"/>
+    </LinearLayout>
 
-        <TextView
-            android:id="@+id/tvCount"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="الصور: 0 | الفيديوهات: 0"
-            android:textSize="14sp" />
-
-        <Button
-            android:id="@+id/btnDownloads"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="مدير التنزيلات" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:padding="6dp">
+        <Button android:id="@+id/btnDownloads" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="مدير التنزيلات" android:textSize="12sp"/>
+        <Button android:id="@+id/btnSettings" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="الإعدادات" android:textSize="12sp"/>
     </LinearLayout>
 </LinearLayout>
