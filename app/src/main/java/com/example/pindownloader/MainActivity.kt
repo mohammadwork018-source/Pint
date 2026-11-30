@@ -2,13 +2,9 @@ package com.example.pindownloader
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.DownloadManager
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -20,60 +16,98 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
+import java.util.concurrent.Executors
 import androidx.appcompat.app.AppCompatActivity
 
 class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var tvCount: TextView
+    private val downloadExecutor = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
     private val updateCounters = object : Runnable {
         override fun run() { refreshCounters(); handler.postDelayed(this, 1500) }
     }
 
-    private val receiver = object : BroadcastReceiver() {
-        override fun onReceive(ctx: Context, intent: Intent) {
-            val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1)
-            if (id > 0) DownloadQueue.onComplete(id)
-        }
-    }
+
 
     private val jsInject = """
         (function() {
             if (window.__pinHooked) return;
             window.__pinHooked = true;
+
             function push(type, url) {
-                if (!url || url.indexOf('http') !== 0) return;
+                if (!url || !/^https?:\/\//i.test(url)) return;
                 try { PinBridge.onMedia(type, url); } catch(e) {}
             }
-            function up(u) {
-                if (!u || u.indexOf('pinimg.com') === -1) return null;
-                return u.replace(/\/\d+x\d*\//, '/originals/');
+
+            function bestImageUrl(img) {
+                var candidates = [];
+                if (img.srcset) {
+                    img.srcset.split(',').forEach(function(part) {
+                        var bits = part.trim().split(/\s+/);
+                        if (bits[0]) {
+                            var width = parseInt((bits[1] || '').replace('w',''), 10) || 0;
+                            candidates.push({url: bits[0], width: width});
+                        }
+                    });
+                }
+                ['currentSrc', 'src', 'data-src', 'data-original', 'data-lazy-src'].forEach(function(key) {
+                    var value = img[key] || (img.getAttribute && img.getAttribute(key));
+                    if (value) candidates.push({url: value, width: 0});
+                });
+                candidates = candidates.filter(function(c) {
+                    return c.url && c.url.indexOf('pinimg.com') !== -1;
+                });
+                candidates.sort(function(a,b) { return b.width - a.width; });
+                return candidates.length ? candidates[0].url : null;
             }
+
+            function originalImage(url) {
+                if (!url || url.indexOf('pinimg.com') === -1) return url;
+                return url.replace(/\/\d+x\d*\//, '/originals/');
+            }
+
             function scan() {
                 try {
-                    document.querySelectorAll('video').forEach(function(v) {
-                        var s = v.currentSrc || v.src; if (s) push('videos', s);
-                        v.querySelectorAll('source').forEach(function(x) { if (x.src) push('videos', x.src); });
+                    document.querySelectorAll('video').forEach(function(video) {
+                        [video.currentSrc, video.src, video.getAttribute('data-src')].forEach(function(u) {
+                            if (u) push('videos', u);
+                        });
+                        video.querySelectorAll('source').forEach(function(source) {
+                            var u = source.src || source.getAttribute('data-src');
+                            if (u) push('videos', u);
+                        });
+                        if (video.poster) push('images', originalImage(video.poster));
                     });
+
                     document.querySelectorAll('img').forEach(function(img) {
-                        var best = null;
-                        if (img.srcset) {
-                            var p = img.srcset.split(',');
-                            for (var i = 0; i < p.length; i++) {
-                                var u = p[i].trim().split(' ')[0];
-                                if (u && u.indexOf('pinimg.com') !== -1) best = u;
-                            }
-                        }
-                        if (!best) best = img.currentSrc || img.src;
-                        var upg = up(best);
-                        if (upg) push('images', upg);
+                        var u = bestImageUrl(img);
+                        if (u) push('images', originalImage(u));
                     });
                 } catch(e) {}
             }
-            var mo = new MutationObserver(scan);
-            mo.observe(document.documentElement, { childList: true, subtree: true });
+
+            var scanTimer = null;
+            function scheduleScan() {
+                if (scanTimer) return;
+                scanTimer = setTimeout(function() {
+                    scanTimer = null;
+                    scan();
+                }, 250);
+            }
+
+            try {
+                var observer = new MutationObserver(scheduleScan);
+                observer.observe(document.documentElement, {
+                    childList: true, subtree: true, attributes: true,
+                    attributeFilter: ['src', 'srcset', 'data-src', 'poster']
+                });
+            } catch(e) {}
+
+            window.addEventListener('scroll', scheduleScan, {passive:true});
+            window.addEventListener('load', scheduleScan);
             scan();
-            setInterval(scan, 2000);
+            setInterval(scan, 2500);
         })();
     """.trimIndent()
 
@@ -96,7 +130,6 @@ class MainActivity : AppCompatActivity() {
             loadWithOverviewMode = true
             useWideViewPort = true
             mediaPlaybackRequiresUserGesture = false
-            userAgentString = userAgentString?.replace("; wv", "")
         }
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
@@ -140,14 +173,25 @@ class MainActivity : AppCompatActivity() {
             Store.getMedia("videos").forEach { items.add(it to "video") }
         }
         if (items.isEmpty()) {
-            Toast.makeText(this, "لا توجد عناصر بعد — مرر أكثر", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "لا توجد عناصر مكتشفة — مرر الصفحة أكثر", Toast.LENGTH_SHORT).show()
             return
         }
-        DownloadQueue.attach()
-        DownloadQueue.enqueue(items)
-        Store.clearMedia(null)
-        refreshCounters()
-        Toast.makeText(this, "بدأ تحميل ${items.size} عنصر", Toast.LENGTH_LONG).show()
+
+        Toast.makeText(this, "جارٍ إرسال ${items.size} عنصر إلى مدير تنزيلات Android…", Toast.LENGTH_SHORT).show()
+        downloadExecutor.execute {
+            val result = DownloadQueue.enqueue(items)
+            runOnUiThread {
+                Store.removeMediaItems(result.acceptedItems)
+                Store.flush()
+                refreshCounters()
+                val message = if (result.failedCount == 0) {
+                    "تمت إضافة ${result.acceptedCount} عنصر إلى التنزيلات"
+                } else {
+                    "أُضيف ${result.acceptedCount} عنصر، وتعذر بدء ${result.failedCount} — بقيت في القائمة"
+                }
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun refreshCounters() {
@@ -158,19 +202,17 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         refreshCounters()
         handler.post(updateCounters)
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(receiver, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("UnspecifiedRegisterReceiverFlag")
-            registerReceiver(receiver, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE))
-        }
     }
 
     override fun onPause() {
         super.onPause()
         Store.flush()
         handler.removeCallbacks(updateCounters)
-        try { unregisterReceiver(receiver) } catch (e: Exception) {}
+    }
+
+    override fun onDestroy() {
+        downloadExecutor.shutdown()
+        super.onDestroy()
     }
 
     @Deprecated("Deprecated in Java")

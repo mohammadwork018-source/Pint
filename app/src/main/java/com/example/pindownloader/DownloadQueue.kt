@@ -1,36 +1,32 @@
 package com.example.pindownloader
 
+data class DownloadBatchResult(
+    val acceptedItems: List<Pair<String, String>>,
+    val failedItems: List<Pair<String, String>>
+) {
+    val acceptedCount: Int get() = acceptedItems.size
+    val failedCount: Int get() = failedItems.size
+}
+
 object DownloadQueue {
-    private val pending = mutableListOf<Pair<String, String>>()
-    private val activeIds = mutableSetOf<Long>()
-    private var maxConcurrent = 3
-    private var onChanged: (() -> Unit)? = null
+    /**
+     * Android's DownloadManager owns the persistent system queue. We submit every
+     * distinct discovered URL instead of keeping a small in-memory queue here.
+     * Each accepted request survives process death and continues under Android.
+     */
+    fun enqueue(items: List<Pair<String, String>>): DownloadBatchResult {
+        val accepted = ArrayList<Pair<String, String>>()
+        val failed = ArrayList<Pair<String, String>>()
+        val unique = items.distinctBy { it.first to it.second }
 
-    fun attach() {
-        maxConcurrent = Store.getConcurrency()
-        tick()
-    }
-
-    fun enqueue(items: List<Pair<String, String>>) {
-        pending.addAll(items)
-        tick()
-    }
-
-    fun onComplete(id: Long) {
-        activeIds.remove(id)
-        tick()
-    }
-
-    fun setListener(l: (() -> Unit)?) { onChanged = l }
-    fun pendingCount() = pending.size
-    fun activeCount() = activeIds.size
-
-    private fun tick() {
-        while (activeIds.size < maxConcurrent && pending.isNotEmpty()) {
-            val (url, type) = pending.removeAt(0)
-            val id = Store.enqueueDownload(url, type) ?: continue
-            activeIds.add(id)
+        unique.forEach { item ->
+            val (url, type) = item
+            if (Store.enqueueDownload(url, type) != null) {
+                accepted.add(item)
+            } else {
+                failed.add(item)
+            }
         }
-        onChanged?.invoke()
+        return DownloadBatchResult(accepted, failed)
     }
 }
